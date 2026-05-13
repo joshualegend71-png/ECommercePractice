@@ -1,4 +1,6 @@
+using System.Data;
 using Core.Entities;
+using Core.Interface;
 using Infrastructure;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -8,37 +10,87 @@ namespace API.Controllers
 {
     [Route("api/[controller]")]
     [ApiController]
-    public class ProductController : ControllerBase
+    public class ProductsController(IProductRepository repo) : ControllerBase
     {
-        private readonly StoreContext context;
 
-        public ProductController(StoreContext context)
-        {
-            this.context = context;
-        }
         [HttpGet]
 
-        public async Task<ActionResult<IEnumerable<Product>>> GetProduct ()
+        public async Task<ActionResult<IEnumerable<Product>>> GetProducts (string? brand, string? type, string? sort)
         {
-            return await context.Products.ToListAsync();
+            return Ok(await repo.GetProductsAsync(brand,type,sort));
         }
 
         [HttpGet("{id:int}")]
         public async Task<ActionResult<Product>> GetProductById (int id)
         {
-            var product = await context.Products.FindAsync(id);
+            var product = await repo.GetProductByIdAsync(id);
             if (product == null) return NotFound();
             return product;
         }
 
         [HttpPost]
-
         public async Task<ActionResult<Product>> AddProduct(Product product)
         {
-            context.Products.Add(product);
-            await context.SaveChangesAsync();
+            repo.AddProduct(product);
+            if (await repo.SaveChangesAsync())
+            {
+                return CreatedAtAction("GetProducts", new {id=product.Id}, product);
+            }
             
-            return product;
+            return BadRequest("Problem Adding Product");
+        }
+
+        [HttpPut("{id:int}")]
+
+        public async Task<ActionResult> UpdateProduct(int id, Product product)
+
+        {
+            if(product.Id != id || !ProductExists(id))
+            {
+                return BadRequest("Cannot update this product");
+            } 
+
+            repo.UpdateProduct(product);
+
+            if (await repo.SaveChangesAsync())
+            {
+                return NoContent();
+            }
+
+            return BadRequest("Error updating this product");
+        }
+
+        [HttpDelete("{id:int}")]
+
+        public async Task<ActionResult> DeleteProduct(int id)
+        {
+            var prod = await repo.GetProductByIdAsync(id);
+            if (prod == null) return NotFound();
+
+            repo.DeleteProduct(prod);
+
+            if (await repo.SaveChangesAsync())
+            {
+                return NoContent();
+            }
+
+            return BadRequest("Error deleting this product");
+        }
+
+        [HttpGet("brands")]
+        public async Task<ActionResult<IReadOnlyList<string>>> GetBrands()
+        {
+            return Ok(await repo.GetBrandAsync());
+        }
+
+        [HttpGet("types")]
+        public async Task<ActionResult<IReadOnlyList<string>>> GetTypes()
+        {
+            return Ok(await repo.GetTypeAsync());
+        }
+        private bool ProductExists(int id)
+        {
+            return repo.ProductExists(id);
         }
     }
 }
